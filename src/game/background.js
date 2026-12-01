@@ -3,6 +3,15 @@ import { W, H, FLOOR, CEIL } from './constants';
 
 const OUT = '#1a1f17';
 
+// A canvas that also works inside a Web Worker (where there is no document).
+function makeCanvas(w, h) {
+  if (typeof document === 'undefined') return new OffscreenCanvas(w, h);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
 // ---------------------------------------------------------------------------
 // Biomes: each level the run moves into a new zone with its own time of day,
 // climate, plants and weather. They cycle after the last one.
@@ -75,9 +84,7 @@ export const BIOMES = [
 // with the same random sequence, so anything crossing an edge continues on the other side
 // and the layer tiles seamlessly while scrolling.
 function layer(draw, seed = null) {
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
+  const c = makeCanvas(W, H);
   const g = c.getContext('2d');
   if (seed === null) { draw(g); return c; }
   const paint = (pg) => {
@@ -95,9 +102,7 @@ function layer(draw, seed = null) {
   if (h <= 0 || h >= H) { c.rows = [0, h <= 0 ? 0 : H]; c.y0 = 0; return c; }
   // Keep only the rows that hold anything. Most layers are mostly empty, so this cuts the
   // memory (and the GPU upload when a new biome first appears) to a fraction.
-  const t = document.createElement('canvas');
-  t.width = W;
-  t.height = h;
+  const t = makeCanvas(W, h);
   t.getContext('2d').drawImage(c, 0, y0, W, h, 0, 0, W, h);
   c.width = 0; // free the full-size canvas right away
   t.rows = [y0, h];
@@ -115,7 +120,7 @@ function usedRows(paint) {
   try {
     const PW = Math.ceil(W * PROBE_X);
     const PH = Math.ceil(H * PROBE_Y);
-    if (!probe) probe = document.createElement('canvas');
+    if (!probe) probe = makeCanvas(1, 1);
     probe.width = PW; // also resets the transform and clears it
     probe.height = PH;
     const pg = probe.getContext('2d', { willReadFrequently: true });
@@ -488,7 +493,7 @@ function* biomeSteps(b) {
   return { sky, layers, rows: layers.map((c) => c.rows) };
 }
 
-function buildBiome(b) {
+export function buildBiome(b) {
   const it = biomeSteps(b);
   for (;;) { const r = it.next(); if (r.done) return r.value; }
 }
@@ -639,6 +644,27 @@ class Weather {
 const SPEEDS = [0.06, 0.18, 0.42, 1];
 const FADE_FRAMES = 100; // 1.7 s: during a fade both biomes are drawn, so keep it short
 
+// One background thread for building biomes, created on first use. If the browser lacks
+// workers or OffscreenCanvas 2D (or the worker fails), biomes are built on the main thread.
+let bgWorker;
+function workerFailed() {
+  if (bgWorker) bgWorker.terminate();
+  bgWorker = null;
+}
+function getWorker() {
+  if (bgWorker !== undefined) return bgWorker;
+  bgWorker = null;
+  try {
+    if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return null;
+    if (!new OffscreenCanvas(1, 1).getContext('2d')) return null;
+    bgWorker = new Worker(new URL('./bgWorker.js', import.meta.url), { type: 'module' });
+    bgWorker.onerror = workerFailed;
+  } catch {
+    bgWorker = null;
+  }
+  return bgWorker;
+}
+
 export class Background {
   constructor(onThunder) {
     this.onThunder = onThunder;
@@ -673,8 +699,12 @@ export class Background {
 
   built(i) {
     if (!this.cache.has(i)) {
-      if (this.pending && this.pending.i === i) {
-        // it was being prepared in the background: finish it now
+      if (this.pending && this.pending.i === i && this.pending.worker) {
+        // the background thread isn't done yet: build it here and ignore its late result
+        this.pending = null;
+        this.store(i, buildBiome(BIOMES[i]));
+      } else if (this.pending && this.pending.i === i) {
+        // it was being prepared in idle time: finish it now
         const { it } = this.pending;
         this.pending = null;
         for (;;) { const r = it.next(); if (r.done) { this.store(i, r.value); break; } }
@@ -685,9 +715,28 @@ export class Background {
     return this.cache.get(i);
   }
 
-  // Build biome i ahead of time, one layer per idle moment, so the next level-up doesn't hitch.
+  // Build biome i ahead of time so the next level-up doesn't hitch. Where the browser allows
+  // it, the whole build happens on a background thread (a Web Worker drawing on an
+  // OffscreenCanvas), so none of the drawing work lands on the game's frames. Otherwise it
+  // is built here, one layer per idle moment.
   prepare(i) {
     if (this.cache.has(i) || (this.pending && this.pending.i === i)) return;
+    const worker = getWorker();
+    if (worker) {
+      const job = { i, w: W, worker: true };
+      this.pending = job;
+      worker.onmessage = (e) => {
+        const r = e.data;
+        if (this.pending !== job || r.i !== i || r.w !== W) return; // stale (width changed, or built already)
+        this.pending = null;
+        if (r.error) { workerFailed(); this.prepare(i); return; }
+        const set = { sky: r.sky, layers: r.layers, rows: r.rows };
+        this.store(i, set);
+        this.warmUp(set);
+      };
+      worker.postMessage({ i, w: W });
+      return;
+    }
     const job = { i, it: biomeSteps(BIOMES[i]) };
     this.pending = job;
     const idle = window.requestIdleCallback
