@@ -4,6 +4,8 @@ An endless jetpack runner in a bright cartoon style. You play a monkey with a co
 
 Built with React, HTML5 Canvas, CSS and JavaScript (Vite). There are no image or audio files: all the art is drawn in code and all the sounds are generated with the Web Audio API.
 
+### ▶ [Play Jungle Dash in your browser](https://parth2632.github.io/Jungle-Dash/)
+
 ![Jungle Dash gameplay: flying from Misty Dawn into Blazing Afternoon](docs/screenshots/gameplay.gif)
 
 ## Screenshots
@@ -24,6 +26,10 @@ npm run dev
 ```
 
 Open http://localhost:5173.
+
+## Deploy
+
+Every push to `main` builds the game and publishes it to GitHub Pages through `.github/workflows/deploy.yml`. The Vite `base` path switches to `/Jungle-Dash/` only for that build, so local dev and other hosts (Netlify, Vercel) keep working unchanged.
 
 ## Controls
 
