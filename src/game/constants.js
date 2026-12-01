@@ -9,6 +9,7 @@ export function pickWidth() {
     const w = vv ? vv.width : window.innerWidth;
     const h = vv ? vv.height : window.innerHeight;
     const aspect = w / h;
+    if (!Number.isFinite(aspect) || aspect <= 0) return 1280; // hidden or not laid out yet
     const px = Math.min(1880, Math.max(1280, 720 * aspect));
     return Math.round(px / 2) * 2;
   } catch {

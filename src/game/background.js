@@ -9,7 +9,7 @@ const OUT = '#1a1f17';
 // ---------------------------------------------------------------------------
 export const BIOMES = [
   {
-    id: 'dawn', haze: 'rgba(246,226,214,0.42)', name: 'Misty Dawn', weather: 'motes',
+    id: 'dawn', calm: 0.3, haze: 'rgba(246,226,214,0.42)', name: 'Misty Dawn', weather: 'motes',
     sky: ['#7ab8d9', '#f5b9a8', '#ffe3b0'],
     orb: { kind: 'sun', x: 300, y: 470, r: 58, col: '#fff2c0', glow: 'rgba(255,190,170,0.75)' },
     rays: 'rgba(255,235,200,0.2)',
@@ -21,7 +21,7 @@ export const BIOMES = [
     canopy: ['#1c6e38', '#2a8d4c', '#45ad5a'],
   },
   {
-    id: 'noon', haze: 'rgba(255,232,190,0.42)', name: 'Blazing Afternoon', weather: 'pollen',
+    id: 'noon', calm: 0.4, haze: 'rgba(255,232,190,0.42)', name: 'Blazing Afternoon', weather: 'pollen',
     sky: ['#e9962e', '#ffcf6e', '#fff1c4'],
     orb: { kind: 'sun', x: 960, y: 170, r: 70, col: '#fff8dc', glow: 'rgba(255,200,90,0.8)' },
     rays: 'rgba(255,245,200,0.16)',
@@ -33,7 +33,7 @@ export const BIOMES = [
     canopy: ['#4f7f24', '#6a9a2e', '#8fbd44'],
   },
   {
-    id: 'monsoon', haze: 'rgba(70,84,96,0.4)', name: 'Monsoon Storm', weather: 'rain',
+    id: 'monsoon', calm: 0.06, haze: 'rgba(70,84,96,0.4)', name: 'Monsoon Storm', weather: 'rain',
     sky: ['#2e3a4a', '#4f6170', '#7d8d8e'],
     orb: null,
     rays: null,
@@ -45,7 +45,7 @@ export const BIOMES = [
     canopy: ['#123f26', '#1b5634', '#2a6e40'],
   },
   {
-    id: 'night', haze: 'rgba(10,16,38,0.42)', name: 'Firefly Night', weather: 'fireflies',
+    id: 'night', calm: 0, haze: 'rgba(10,16,38,0.42)', name: 'Firefly Night', weather: 'fireflies',
     sky: ['#0b1030', '#1b2350', '#2c3a5a'],
     orb: { kind: 'moon', x: 980, y: 170, r: 46, col: '#f4f1d8', glow: 'rgba(170,200,255,0.35)' },
     rays: null,
@@ -58,7 +58,7 @@ export const BIOMES = [
     canopy: ['#0b2a1e', '#123828', '#1c4a34'],
   },
   {
-    id: 'cloud', haze: 'rgba(222,232,238,0.45)', name: 'Cold Cloud Forest', weather: 'fog',
+    id: 'cloud', calm: 0.36, haze: 'rgba(222,232,238,0.45)', name: 'Cold Cloud Forest', weather: 'fog',
     sky: ['#9fb8c8', '#c7d6dc', '#e8eef0'],
     orb: { kind: 'sun', x: 820, y: 200, r: 50, col: '#fbfdff', glow: 'rgba(255,255,255,0.6)' },
     rays: null,
@@ -459,6 +459,18 @@ function* biomeSteps(b) {
     g.fillStyle = b.haze;
     g.fillRect(0, 0, W, FLOOR);
   }
+  // Calm the scenery down: a dull blue-grey wash makes the backdrop darker and less saturated
+  // than the monkey, bananas and hazards, so the things you play against stand out and the
+  // bright biomes are easier on the eyes. Strongest on the sunny biomes, none at night.
+  if (b.calm) {
+    for (const c of [sky, clouds, far, mid, floor]) {
+      const g = c.getContext('2d');
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = `rgba(36,48,56,${c === floor ? b.calm * 0.45 : b.calm})`;
+      g.fillRect(0, 0, W, H);
+      g.globalCompositeOperation = 'source-over';
+    }
+  }
   yield;
   const layers = [clouds, far, mid, floor];
   return { sky, layers, rows: layers.map((c) => c.rows) };
@@ -537,7 +549,7 @@ class Weather {
       if (this.bolt && --this.bolt.ttl <= 0) this.bolt = null;
       if (--this.nextStrike <= 0) {
         this.nextStrike = 240 + Math.random() * 360;
-        this.flash = 0.7;
+        this.flash = 0.35;
         const pts = [];
         let x = 200 + Math.random() * (W - 400);
         for (let y = 0; y < FLOOR - 200; y += 30) { pts.push([x, y]); x += (Math.random() - 0.5) * 50; }
@@ -572,7 +584,7 @@ class Weather {
           g.stroke();
         }
         if (this.flash > 0.02) {
-          g.globalAlpha = alpha * this.flash * 0.6;
+          g.globalAlpha = alpha * this.flash * 0.4;
           g.fillStyle = '#eef4ff';
           g.fillRect(0, 0, W, H);
         }
@@ -587,7 +599,7 @@ class Weather {
         }
         break;
       case 'pollen':
-        g.fillStyle = 'rgba(255,250,220,0.75)';
+        g.fillStyle = 'rgba(255,250,220,0.55)';
         for (const q of this.p) { g.beginPath(); g.arc(q.x, q.y, q.r, 0, Math.PI * 2); g.fill(); }
         // heat haze at the bottom
         g.fillStyle = 'rgba(255,200,120,0.08)';
@@ -601,7 +613,7 @@ class Weather {
         break;
       case 'fog':
         for (const q of this.p) {
-          drawGlow(g, glow('255,255,255', 0.32), q.x, q.y, q.r);
+          drawGlow(g, glow('255,255,255', 0.22), q.x, q.y, q.r);
         }
         break;
       default:

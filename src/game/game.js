@@ -241,7 +241,7 @@ export class Game {
     this.fx.burst(x, e.y, 24, '#6cc04a', { speed: 9, size: 7, type: 'leaf', g: 0.2 });
     this.fx.ring(x, e.y, '#fff1a8', 10, 70, 18);
     this.coins += 2;
-    this.shake = Math.max(this.shake, 6);
+    this.shake = Math.max(this.shake, 3);
     sfx.smash();
   }
 
@@ -252,7 +252,7 @@ export class Game {
     const p = this.player;
     this.fx.ring(p.x, p.y, '#3fcf5a', 30, 120, 26, 10);
     this.fx.burst(p.x, p.y, 30, '#7cdc5a', { speed: 9, size: 7, g: 0.05, type: 'leaf' });
-    this.shake = 12;
+    this.shake = 7;
     this.toast('Leaf shield shredded!', POWER_COLOR.shield);
     sfx.shieldPop();
   }
@@ -283,7 +283,7 @@ export class Game {
     this.deathT = 0;
     p.vy = -9;
     thrustSound.set(false);
-    this.shake = 22;
+    this.shake = 12;
     this.fx.burst(p.x, p.y, 36, '#6cc04a', { speed: 10, size: 8, type: 'leaf', g: 0.25 });
     this.fx.burst(p.x, p.y, 20, '#c9a46a', { speed: 4, size: 12, type: 'smoke', g: -0.05, life: 50 });
     this.fx.ring(p.x, p.y, '#ffffff', 10, 110, 22, 10);
@@ -303,7 +303,7 @@ export class Game {
     this.fx.update(this.speed);
     if (wasAir && this.player.y >= this.player.bottom && Math.abs(this.player.vy) > 2) {
       this.fx.burst(this.player.x, FLOOR - 4, 8, '#a07a4a', { speed: 3, size: 5, g: 0.1 });
-      this.shake = Math.max(this.shake, 6);
+      this.shake = Math.max(this.shake, 3);
       sfx.bump();
     }
     if ((rest && this.speed < 0.6) || this.deathT > 400) this.finish();
@@ -347,7 +347,7 @@ export class Game {
 
     const pw = this.powers;
     if (pw.turbo > 0) {
-      g.strokeStyle = 'rgba(255,255,255,0.55)';
+      g.strokeStyle = 'rgba(255,255,255,0.3)';
       g.lineWidth = 3;
       for (let i = 0; i < 14; i++) {
         const y = (i * 53 + this.t * 7) % H;
