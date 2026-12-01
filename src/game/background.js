@@ -1,3 +1,4 @@
+import { glow, drawGlow } from './sprites';
 import { W, H, FLOOR, CEIL } from './constants';
 
 const OUT = '#1a1f17';
@@ -88,6 +89,28 @@ function layer(draw, seed = null) {
     g.restore();
   }
   return c;
+}
+
+// The rows of a layer that actually contain anything (most of each layer is transparent).
+// Drawing only those rows saves a lot of GPU fill on phones. Read once when a biome is built.
+function usedRows(c) {
+  try {
+    const a = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let top = c.height;
+    let bottom = 0;
+    for (let y = 0; y < c.height; y++) {
+      const row = y * c.width * 4;
+      for (let x = 3; x < c.width * 4; x += 16) {
+        if (a[row + x] !== 0) { if (y < top) top = y; bottom = y; break; }
+      }
+    }
+    if (bottom < top) return [0, 0];
+    top = Math.max(0, top - 2);
+    bottom = Math.min(c.height, bottom + 3);
+    return [top, bottom - top];
+  } catch {
+    return [0, c.height];
+  }
 }
 
 function blob(g, x, y, r, col) {
@@ -405,7 +428,16 @@ function buildBiome(b) {
     }
   }, 404);
 
-  return { sky, layers: [clouds, far, mid, floor], haze: b.haze };
+  // Bake the atmospheric haze into everything behind the floor layer once, instead of
+  // painting a full-screen translucent rectangle every frame.
+  for (const c of [sky, clouds, far, mid]) {
+    const g = c.getContext('2d');
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = b.haze;
+    g.fillRect(0, 0, W, FLOOR);
+  }
+  const layers = [clouds, far, mid, floor];
+  return { sky, layers, rows: layers.map(usedRows) };
 }
 
 // ---------------------------------------------------------------------------
@@ -508,13 +540,10 @@ class Weather {
       case 'fireflies':
         for (const q of this.p) {
           const k = 0.5 + 0.5 * Math.sin(q.ph * 3);
-          const gr = g.createRadialGradient(q.x, q.y, 0, q.x, q.y, 14);
-          gr.addColorStop(0, `rgba(230,255,120,${0.9 * k})`);
-          gr.addColorStop(1, 'rgba(230,255,120,0)');
-          g.fillStyle = gr;
-          g.fillRect(q.x - 14, q.y - 14, 28, 28);
-          g.fillStyle = `rgba(255,255,220,${k})`;
-          g.beginPath(); g.arc(q.x, q.y, 1.8, 0, Math.PI * 2); g.fill();
+          g.globalAlpha = alpha * k;
+          drawGlow(g, glow('230,255,120', 0.9), q.x, q.y, 14);
+          g.fillStyle = '#ffffdc';
+          g.fillRect(q.x - 1.6, q.y - 1.6, 3.2, 3.2);
         }
         break;
       case 'pollen':
@@ -532,11 +561,7 @@ class Weather {
         break;
       case 'fog':
         for (const q of this.p) {
-          const gr = g.createRadialGradient(q.x, q.y, 0, q.x, q.y, q.r);
-          gr.addColorStop(0, 'rgba(255,255,255,0.32)');
-          gr.addColorStop(1, 'rgba(255,255,255,0)');
-          g.fillStyle = gr;
-          g.fillRect(q.x - q.r, q.y - q.r, q.r * 2, q.r * 2);
+          drawGlow(g, glow('255,255,255', 0.32), q.x, q.y, q.r);
         }
         break;
       default:
@@ -590,6 +615,7 @@ export class Background {
   }
 
   update(speed) {
+    this.vel = speed;
     for (let k = 0; k < SPEEDS.length; k++) this.off[k] = (this.off[k] + speed * SPEEDS[k]) % W;
     if (this.fade < 1) {
       this.fade = Math.min(1, this.fade + 1 / FADE_FRAMES);
@@ -599,25 +625,25 @@ export class Background {
     if (this.prev) this.prev.weather.update(speed);
   }
 
-  drawSet(g, set, alpha) {
+  // `lead` (0..1) is how far we are between two game steps; layers are drawn that much further
+  // along so scrolling stays smooth on high refresh-rate screens. No pixel snapping, so slow
+  // layers glide instead of stepping one pixel at a time.
+  drawSet(g, set, alpha, lead) {
     g.globalAlpha = alpha;
     g.drawImage(set.sky, 0, 0);
     set.layers.forEach((img, k) => {
-      if (k === 3) {
-        // atmospheric haze pushes the scenery back so hazards and bananas stand out
-        g.fillStyle = set.haze;
-        g.fillRect(0, 0, W, FLOOR);
-      }
-      const o = Math.floor(this.off[k]);
-      g.drawImage(img, -o, 0);
-      g.drawImage(img, W - o, 0);
+      const [y0, h] = set.rows[k];
+      if (h <= 0) return;
+      const o = (this.off[k] + (this.vel || 0) * SPEEDS[k] * lead) % W;
+      g.drawImage(img, 0, y0, W, h, -o, y0, W, h);
+      g.drawImage(img, 0, y0, W, h, W - o - 0.5, y0, W, h); // half-pixel overlap hides the seam
     });
     g.globalAlpha = 1;
   }
 
-  draw(g) {
-    if (this.prev) this.drawSet(g, this.prev.set, 1);
-    this.drawSet(g, this.cur, this.prev ? this.fade : 1);
+  draw(g, lead = 0) {
+    if (this.prev) this.drawSet(g, this.prev.set, 1, lead);
+    this.drawSet(g, this.cur, this.prev ? this.fade : 1, lead);
   }
 
   // Weather goes on top of everything else.

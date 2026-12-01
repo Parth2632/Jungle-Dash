@@ -1,5 +1,23 @@
 // Logical canvas size (scaled to fit the window with CSS). Simulation runs at a fixed 60 Hz.
-export const W = 1280;
+// The height is fixed; the width stretches to match the screen's shape (16:9 up to about 2.4:1)
+// so wide phone screens are filled edge to edge instead of showing bars at the sides.
+export function pickWidth() {
+  try {
+    let aspect;
+    if (window.matchMedia('(pointer: coarse)').matches) {
+      // phones/tablets: use the screen itself, the same in either orientation and in fullscreen
+      const { width, height } = window.screen;
+      aspect = Math.max(width, height) / Math.min(width, height);
+    } else {
+      aspect = window.innerWidth / window.innerHeight;
+    }
+    const w = Math.min(1720, Math.max(1280, 720 * aspect));
+    return Math.round(w / 2) * 2;
+  } catch {
+    return 1280;
+  }
+}
+export const W = pickWidth();
 export const H = 720;
 export const FLOOR = 640;   // y of the jungle floor
 export const CEIL = 78;     // y of the bottom of the ceiling pipe

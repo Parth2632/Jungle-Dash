@@ -1,4 +1,5 @@
 import { FLOOR, CEIL, GRAVITY, THRUST, MAX_VY, PLAYER_X } from './constants';
+import { bake, stamp } from './sprites';
 
 const OUT = '#1a1f17';
 const FOOT = 42;   // body center to toes
@@ -235,7 +236,7 @@ export class Player {
 
     // jetpack: two coconut thrusters with metal nozzles on a bamboo frame
     if (this.power > 0.05) { flame(g, -31, 9.5, t, this.power); flame(g, -22, 15, t + 7, this.power); }
-    pack(g);
+    stamp(g, part('pack', pal, 44, 54, 46, 28, pack));
 
     // far limbs (darker, they sit in shadow)
     const crouch = run && this.landT < 10 ? 1 - this.landT / 10 : 0;
@@ -244,32 +245,8 @@ export class Player {
     limb(g, -4, 12, legs[1], pal.furDark, 15, 15, 10, true, pal, true);
     limb(g, -2, -8, arms[1], pal.furDark, 14, 13, 7.5, false, pal, true);
 
-    // lean athletic torso
-    const torso = () => {
-      g.beginPath();
-      g.moveTo(-12, -14);
-      g.quadraticCurveTo(-4, -25, 10, -17);
-      g.quadraticCurveTo(18, 0, 10, 16);
-      g.quadraticCurveTo(-2, 22, -12, 12);
-      g.quadraticCurveTo(-18, 0, -12, -14);
-      g.closePath();
-    };
-    shaded(g, torso, pal.fur, [[pal.furDark, -11, 9, 11, 17]], [[pal.furLight, 6, -13, 7, 4]]);
-    // lighter belly and chest
-    g.save();
-    torso(); g.clip();
-    g.fillStyle = pal.belly;
-    g.beginPath(); g.ellipse(7, 3, 7, 13, 0.25, 0, Math.PI * 2); g.fill();
-    g.fillStyle = pal.bellyDark;
-    g.beginPath(); g.ellipse(6, 13, 7, 5, 0.25, 0, Math.PI * 2); g.fill();
-    g.restore();
-    torso(); g.strokeStyle = OUT; g.lineWidth = 2.4; g.stroke();
-    // harness strap with a brass buckle
-    g.strokeStyle = OUT; g.lineWidth = 4.6;
-    g.beginPath(); g.moveTo(-14, -12); g.quadraticCurveTo(0, -1, 11, 11); g.stroke();
-    g.strokeStyle = '#4a3423'; g.lineWidth = 2.4;
-    g.beginPath(); g.moveTo(-14, -12); g.quadraticCurveTo(0, -1, 11, 11); g.stroke();
-    fill(g, () => { g.beginPath(); g.roundRect(-3, -4, 5, 4.5, 1); }, '#d8b04a', 1.4);
+    // torso, belly and harness: rigid, so pre-rendered once per skin and stamped
+    stamp(g, part('torso', pal, 48, 58, 24, 30, drawTorso));
 
     // near leg
     limb(g, 4, 12, legs[0], pal.fur, 15, 15, 11, true, pal, false);
@@ -280,6 +257,77 @@ export class Player {
     limb(g, 6, -8, arms[0], pal.fur, 14, 13, 9, false, pal, false);
     g.restore();
   }
+}
+
+// Rigid body parts are drawn once per skin into small offscreen canvases (see sprites.js)
+// and stamped each frame, instead of re-running dozens of clipped, shaded paths per frame.
+const PARTS = new Map();
+function part(name, pal, w, h, ox, oy, paint) {
+  const key = name + pal.fur + pal.face;
+  let c = PARTS.get(key);
+  if (!c) {
+    c = bake(w, h, ox, oy, (bg) => { bg.lineJoin = 'round'; bg.lineCap = 'round'; paint(bg, pal); }, 3);
+    PARTS.set(key, c);
+  }
+  return c;
+}
+
+function drawTorso(g, pal) {
+  // lean athletic torso
+  const torso = () => {
+    g.beginPath();
+    g.moveTo(-12, -14);
+    g.quadraticCurveTo(-4, -25, 10, -17);
+    g.quadraticCurveTo(18, 0, 10, 16);
+    g.quadraticCurveTo(-2, 22, -12, 12);
+    g.quadraticCurveTo(-18, 0, -12, -14);
+    g.closePath();
+  };
+  shaded(g, torso, pal.fur, [[pal.furDark, -11, 9, 11, 17]], [[pal.furLight, 6, -13, 7, 4]]);
+  // lighter belly and chest
+  g.save();
+  torso(); g.clip();
+  g.fillStyle = pal.belly;
+  g.beginPath(); g.ellipse(7, 3, 7, 13, 0.25, 0, Math.PI * 2); g.fill();
+  g.fillStyle = pal.bellyDark;
+  g.beginPath(); g.ellipse(6, 13, 7, 5, 0.25, 0, Math.PI * 2); g.fill();
+  g.restore();
+  torso(); g.strokeStyle = OUT; g.lineWidth = 2.4; g.stroke();
+  // harness strap with a brass buckle
+  g.strokeStyle = OUT; g.lineWidth = 4.6;
+  g.beginPath(); g.moveTo(-14, -12); g.quadraticCurveTo(0, -1, 11, 11); g.stroke();
+  g.strokeStyle = '#4a3423'; g.lineWidth = 2.4;
+  g.beginPath(); g.moveTo(-14, -12); g.quadraticCurveTo(0, -1, 11, 11); g.stroke();
+  fill(g, () => { g.beginPath(); g.roundRect(-3, -4, 5, 4.5, 1); }, '#d8b04a', 1.4);
+}
+
+function drawHeadBase(g, pal) {
+  // skull, darker toward the back
+  const skull = () => {
+    g.beginPath();
+    g.moveTo(-10, -10);
+    g.quadraticCurveTo(-2, -18.5, 10, -13.5);
+    g.quadraticCurveTo(16, -8, 15, 0);
+    g.lineTo(-11, 8);
+    g.quadraticCurveTo(-15.5, -2, -10, -10);
+    g.closePath();
+  };
+  shaded(g, skull, pal.fur, [[pal.furDark, -12, 3, 7, 10]], [[pal.furLight, 2, -14.5, 7, 2.6]], 2.2);
+  // round ear with a shaded inner bowl
+  shaded(g, () => { g.beginPath(); g.ellipse(-7, 0, 5, 6, -0.2, 0, Math.PI * 2); }, pal.fur, [[pal.furDark, -9, 2, 3, 5]], [], 2);
+  fill(g, () => { g.beginPath(); g.ellipse(-6.4, 0.6, 2.7, 3.7, -0.2, 0, Math.PI * 2); }, pal.faceDark, 1.1);
+  // face mask + forward muzzle, shaded under the jaw
+  const mask = () => {
+    g.beginPath();
+    g.moveTo(-3, -6);
+    g.quadraticCurveTo(6, -11, 13, -6);
+    g.quadraticCurveTo(22, -2, 21, 5);
+    g.quadraticCurveTo(19, 12, 9, 12);
+    g.quadraticCurveTo(-4, 12, -5, 3);
+    g.quadraticCurveTo(-6, -3, -3, -6);
+    g.closePath();
+  };
+  shaded(g, mask, pal.face, [[pal.faceDark, 6, 13, 13, 4.5], [pal.faceDark, -6, 4, 3, 8]], [[pal.faceLight, 16, -1.5, 4.5, 2.4]], 2);
 }
 
 // ---------------- colours ----------------
@@ -529,32 +577,8 @@ function head(g, p, dead, skin, pal, t) {
   g.rotate(-0.05);
   g.scale(1.25, 1.25);
 
-  // skull, darker toward the back
-  const skull = () => {
-    g.beginPath();
-    g.moveTo(-10, -10);
-    g.quadraticCurveTo(-2, -18.5, 10, -13.5);
-    g.quadraticCurveTo(16, -8, 15, 0);
-    g.lineTo(-11, 8);
-    g.quadraticCurveTo(-15.5, -2, -10, -10);
-    g.closePath();
-  };
-  shaded(g, skull, pal.fur, [[pal.furDark, -12, 3, 7, 10]], [[pal.furLight, 2, -14.5, 7, 2.6]], 2.2);
-  // round ear with a shaded inner bowl
-  shaded(g, () => { g.beginPath(); g.ellipse(-7, 0, 5, 6, -0.2, 0, Math.PI * 2); }, pal.fur, [[pal.furDark, -9, 2, 3, 5]], [], 2);
-  fill(g, () => { g.beginPath(); g.ellipse(-6.4, 0.6, 2.7, 3.7, -0.2, 0, Math.PI * 2); }, pal.faceDark, 1.1);
-  // face mask + forward muzzle, shaded under the jaw
-  const mask = () => {
-    g.beginPath();
-    g.moveTo(-3, -6);
-    g.quadraticCurveTo(6, -11, 13, -6);
-    g.quadraticCurveTo(22, -2, 21, 5);
-    g.quadraticCurveTo(19, 12, 9, 12);
-    g.quadraticCurveTo(-4, 12, -5, 3);
-    g.quadraticCurveTo(-6, -3, -3, -6);
-    g.closePath();
-  };
-  shaded(g, mask, pal.face, [[pal.faceDark, 6, 13, 13, 4.5], [pal.faceDark, -6, 4, 3, 8]], [[pal.faceLight, 16, -1.5, 4.5, 2.4]], 2);
+  // skull, ear and face: rigid, so pre-rendered once per skin and stamped
+  stamp(g, part('head', pal, 46, 40, 20, 23, drawHeadBase));
 
   // eyes hidden behind cool sunglasses
   const falling = !p.onFloor && p.vy > 6 && !p.thrusting && !dead;

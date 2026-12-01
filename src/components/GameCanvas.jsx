@@ -1,12 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Game } from '../game/game';
 import { Input } from '../game/input';
-import { W, H, STEP_MS } from '../game/constants';
+import { W, H, STEP_MS, pickWidth } from '../game/constants';
 import { loadSave } from '../game/save';
 import { initAudio, isMuted, setMuted, thrustSound } from '../game/audio';
 import Hud from './Hud';
 import Menu from './Menu';
 import GameOver from './GameOver';
+
+// On phones, go fullscreen (hides the browser's address bar) and hold landscape when a run starts.
+// Browsers only allow this from a tap, and some (iPhone Safari) don't support it at all, so
+// every step is optional and failures are ignored.
+function goFullscreen() {
+  try {
+    if (!window.matchMedia('(pointer: coarse)').matches) return;
+    const el = document.documentElement;
+    if (document.fullscreenElement || !el.requestFullscreen) return;
+    el.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'))
+      .catch(() => {});
+  } catch {
+    // not supported: keep playing in the normal browser view
+  }
+}
 
 export default function GameCanvas() {
   const canvasRef = useRef(null);
@@ -23,6 +39,7 @@ export default function GameCanvas() {
     let raf;
     let last = performance.now();
     let acc = 0;
+    let hudKey = '';
     const loop = (now) => {
       raf = requestAnimationFrame(loop);
       acc += Math.min(100, now - last);
@@ -33,15 +50,31 @@ export default function GameCanvas() {
           input.endFrame();
           acc -= STEP_MS;
         }
-        game.draw();
-        setHud(game.getHud());
+        game.draw(acc / STEP_MS);
+        // only re-render the React HUD when something on it actually changed
+        const h = game.getHud();
+        const key = JSON.stringify(h);
+        if (key !== hudKey) { hudKey = key; setHud(h); }
       } catch (err) {
         acc = 0;
         console.error(err);
       }
     };
     raf = requestAnimationFrame(loop);
+    // The game's width is chosen from the window's shape when the page loads. If the window
+    // changes shape a lot (resized, rotated, fullscreen), reload while on the menu so the game
+    // fills the new shape. Never during a run.
+    let resizeTimer;
+    const onResize = () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (game.state === 'menu' && !game.paused && Math.abs(pickWidth() - W) > 40) window.location.reload();
+      }, 400);
+    };
+    window.addEventListener('resize', onResize);
     return () => {
+      window.removeEventListener('resize', onResize);
+      clearTimeout(resizeTimer);
       cancelAnimationFrame(raf);
       input.destroy();
       thrustSound.set(false);
@@ -50,6 +83,7 @@ export default function GameCanvas() {
 
   const start = useCallback(() => {
     initAudio();
+    goFullscreen();
     gameRef.current.start();
   }, []);
 
@@ -75,7 +109,7 @@ export default function GameCanvas() {
 
   return (
     <div className="page">
-      <div className="stage" ref={stageRef}>
+      <div className="stage" ref={stageRef} style={{ '--ar': W / H }}>
         <canvas ref={canvasRef} width={W} height={H} />
         {hud && (state === 'playing' || state === 'dying') && <Hud hud={hud} />}
         {hud && state === 'menu' && (

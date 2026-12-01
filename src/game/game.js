@@ -101,6 +101,8 @@ export class Game {
   // ---------- simulation ----------
   step(input) {
     this.t++;
+    this.vel = 0;     // how far the world scrolled this step (used to draw smoothly between steps)
+    this.bg.vel = 0;
     if (this.state === 'playing' && input.wasPressed('KeyP', 'Escape')) this.setPaused(!this.paused);
     if (this.paused) return;
     this.player.secondary(this.speed); // tail + scarf spring physics
@@ -165,6 +167,7 @@ export class Game {
 
     // spawn
     const hasPower = this.entities.some((e) => e.kind === 'power') || pw.turbo > 0;
+    this.vel = this.speed;
     const spawned = this.spawner.update(this.speed, this.meters, hasPower);
     if (spawned) this.entities.push(...spawned);
 
@@ -290,6 +293,7 @@ export class Game {
     this.deathT++;
     if (this.deathT < 50 && this.deathT % 3 !== 0) return; // slow motion
     this.speed *= 0.975;
+    this.vel = this.speed;
     const rest = this.player.updateDead(this.speed);
     const wasAir = this.player.y < this.player.bottom;
     for (const e of this.entities) e.update(this.speed, this.player, null);
@@ -313,11 +317,14 @@ export class Game {
   }
 
   // ---------- rendering ----------
-  draw() {
+  // `lead` (0..1) is the time since the last game step, as a fraction of a step. The world is
+  // drawn that far ahead so motion stays smooth when the screen refreshes faster than 60 Hz.
+  draw(lead = 0) {
     const g = this.g;
+    if (this.paused) lead = 0;
     g.save();
     if (this.shake > 0.5) g.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
-    this.bg.draw(g);
+    this.bg.draw(g, lead);
 
     const pw = this.powers;
     if (pw.turbo > 0) {
@@ -330,10 +337,21 @@ export class Game {
       }
     }
 
+    const shift = (this.vel || 0) * lead;
+    g.save();
+    g.translate(-shift, 0);
     for (const e of this.entities) if (e.kind === 'banana') e.draw(g);
     for (const e of this.entities) if (e.kind !== 'banana') e.draw(g);
+    g.restore();
 
     const p = this.player;
+    // the monkey's height, carried forward by his vertical speed in the same way
+    let dy = 0;
+    if (this.state === 'playing' && this.vel > 0 && pw.turbo <= 0) {
+      dy = Math.max(p.top, Math.min(p.bottom, p.y + p.vy * lead)) - p.y;
+    }
+    g.save();
+    g.translate(0, dy);
     // magnet aura
     if (pw.magnet > 0 && this.state === 'playing') {
       g.strokeStyle = `rgba(255,210,63,${0.25 + 0.15 * Math.sin(this.t * 0.2)})`;
@@ -343,13 +361,18 @@ export class Game {
       g.setLineDash([]);
     }
     if (pw.turbo > 0) {
-      for (let i = 1; i <= 4; i++) {
-        g.save();
-        g.globalAlpha = 0.15;
-        g.translate(-i * 26, 0);
-        p.draw(g, this.skin);
-        g.restore();
-      }
+      // speed trail: draw the monkey once into a spare canvas, then stamp faded copies of it
+      const tc = this.trailCanvas || (this.trailCanvas = document.createElement('canvas'));
+      if (tc.width !== 240) { tc.width = 240; tc.height = 240; }
+      const tg = tc.getContext('2d');
+      tg.setTransform(1, 0, 0, 1, 0, 0);
+      tg.clearRect(0, 0, 240, 240);
+      tg.translate(120 - p.x, 140 - p.y);
+      p.draw(tg, this.skin);
+      g.save();
+      g.globalAlpha = 0.15;
+      for (let i = 1; i <= 4; i++) g.drawImage(tc, p.x - 120 - i * 26, p.y - 140);
+      g.restore();
     }
     const blink = this.grace > 0 && Math.floor(this.grace / 5) % 2 === 0;
     p.draw(g, this.skin, { dead: this.state === 'dying' || this.state === 'over', alpha: blink ? 0.35 : 1 });
@@ -363,6 +386,7 @@ export class Game {
       g.lineWidth = 3;
       g.stroke();
     }
+    g.restore();
     this.fx.draw(g);
     this.bg.drawWeather(g);
     g.restore();

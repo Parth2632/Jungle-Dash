@@ -1,4 +1,5 @@
 import { W, H, FLOOR, CEIL } from './constants';
+import { glow, drawGlow, bake, stamp } from './sprites';
 
 const OUT = '#1f2a1a';
 const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
@@ -13,12 +14,12 @@ function segDist(px, py, x1, y1, x2, y2) {
 
 // Soft red glow drawn behind every hazard so it reads against any biome.
 function dangerGlow(g, x, y, r) {
-  const gr = g.createRadialGradient(x, y, r * 0.3, x, y, r);
-  gr.addColorStop(0, 'rgba(255,60,40,0.38)');
-  gr.addColorStop(1, 'rgba(255,60,40,0)');
-  g.fillStyle = gr;
-  g.fillRect(x - r, y - r, r * 2, r * 2);
+  drawGlow(g, glow('255,60,40', 0.38, 0.3), x, y, r);
 }
+
+// The banana and its glow are pre-rendered once (see sprites.js) and stamped every frame.
+let bananaSprite = null;
+const bananaGlow = () => glow('255,248,150', 0.85, 0.13);
 
 // ---------------- bananas (the currency) ----------------
 export class Banana {
@@ -46,16 +47,12 @@ export class Banana {
   draw(g) {
     const flip = Math.cos(this.t * 0.07);
     const pulse = 1 + Math.sin(this.t * 0.12) * 0.12;
-    const gr = g.createRadialGradient(this.x, this.y, 4, this.x, this.y, 30 * pulse);
-    gr.addColorStop(0, 'rgba(255,250,170,0.85)');
-    gr.addColorStop(1, 'rgba(255,240,120,0)');
-    g.fillStyle = gr;
-    g.fillRect(this.x - 32, this.y - 32, 64, 64);
+    drawGlow(g, bananaGlow(), this.x, this.y, 30 * pulse);
+    if (!bananaSprite) bananaSprite = bake(100, 100, 50, 50, (bg) => { bg.rotate(-0.35); drawBanana(bg, 1.45); });
     g.save();
     g.translate(this.x, this.y);
     g.scale(Math.sign(flip) * Math.max(0.15, Math.abs(flip)), 1);
-    g.rotate(-0.35);
-    drawBanana(g, 1.45);
+    stamp(g, bananaSprite);
     g.restore();
   }
 }
