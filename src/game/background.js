@@ -80,36 +80,52 @@ function layer(draw, seed = null) {
   c.height = H;
   const g = c.getContext('2d');
   if (seed === null) { draw(g); return c; }
-  for (const dx of [-W, 0, W]) {
-    let sd = seed;
-    const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-    g.save();
-    g.translate(dx, 0);
-    draw(g, rnd);
-    g.restore();
-  }
+  const paint = (pg) => {
+    for (const dx of [-W, 0, W]) {
+      let sd = seed;
+      const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+      pg.save();
+      pg.translate(dx, 0);
+      draw(pg, rnd);
+      pg.restore();
+    }
+  };
+  paint(g);
+  c.rows = usedRows(paint);
   return c;
 }
 
 // The rows of a layer that actually contain anything (most of each layer is transparent).
-// Drawing only those rows saves a lot of GPU fill on phones. Read once when a biome is built.
-function usedRows(c) {
+// Drawing only those rows saves a lot of GPU fill on phones. Found by painting the layer again
+// at a tiny size on a CPU canvas and reading that, so the GPU never has to stop and wait.
+const PROBE_X = 1 / 10;
+const PROBE_Y = 1 / 4;
+let probe = null;
+function usedRows(paint) {
   try {
-    const a = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-    let top = c.height;
-    let bottom = 0;
-    for (let y = 0; y < c.height; y++) {
-      const row = y * c.width * 4;
-      for (let x = 3; x < c.width * 4; x += 16) {
+    const PW = Math.ceil(W * PROBE_X);
+    const PH = Math.ceil(H * PROBE_Y);
+    if (!probe) probe = document.createElement('canvas');
+    probe.width = PW; // also resets the transform and clears it
+    probe.height = PH;
+    const pg = probe.getContext('2d', { willReadFrequently: true });
+    pg.scale(PROBE_X, PROBE_Y);
+    paint(pg);
+    const a = pg.getImageData(0, 0, PW, PH).data;
+    let top = PH;
+    let bottom = -1;
+    for (let y = 0; y < PH; y++) {
+      const row = y * PW * 4;
+      for (let x = 3; x < PW * 4; x += 4) {
         if (a[row + x] !== 0) { if (y < top) top = y; bottom = y; break; }
       }
     }
     if (bottom < top) return [0, 0];
-    top = Math.max(0, top - 2);
-    bottom = Math.min(c.height, bottom + 3);
-    return [top, bottom - top];
+    const y0 = Math.max(0, Math.floor((top - 1) / PROBE_Y));
+    const y1 = Math.min(H, Math.ceil((bottom + 2) / PROBE_Y));
+    return [y0, y1 - y0];
   } catch {
-    return [0, c.height];
+    return [0, H];
   }
 }
 
@@ -180,7 +196,9 @@ function treeFern(g, x, h, b, rnd) {
   }
 }
 
-function buildBiome(b) {
+// Builds a biome's scenery one layer per step (a generator), so it can be spread over idle
+// time instead of freezing the game for one long build.
+function* biomeSteps(b) {
   let seed = 23;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -219,6 +237,7 @@ function buildBiome(b) {
       }
     }
   });
+  yield;
 
   const clouds = layer((g, rnd) => {
     const c = b.clouds;
@@ -232,6 +251,7 @@ function buildBiome(b) {
     }
     g.globalAlpha = 1;
   }, 101);
+  yield;
 
   const far = layer((g, rnd) => {
     const f = b.far;
@@ -294,6 +314,7 @@ function buildBiome(b) {
       }
     }
   }, 202);
+  yield;
 
   const mid = layer((g, rnd) => {
     const tr = b.trees;
@@ -338,6 +359,7 @@ function buildBiome(b) {
       }
     }
   }, 303);
+  yield;
 
   const floor = layer((g, rnd) => {
     const gd = b.ground;
@@ -427,6 +449,7 @@ function buildBiome(b) {
       g.beginPath(); g.ellipse(x - 2, CEIL + len, 6, 3.5, -0.4, 0, Math.PI * 2); g.fill();
     }
   }, 404);
+  yield;
 
   // Bake the atmospheric haze into everything behind the floor layer once, instead of
   // painting a full-screen translucent rectangle every frame.
@@ -436,8 +459,14 @@ function buildBiome(b) {
     g.fillStyle = b.haze;
     g.fillRect(0, 0, W, FLOOR);
   }
+  yield;
   const layers = [clouds, far, mid, floor];
-  return { sky, layers, rows: layers.map(usedRows) };
+  return { sky, layers, rows: layers.map((c) => c.rows) };
+}
+
+function buildBiome(b) {
+  const it = biomeSteps(b);
+  for (;;) { const r = it.next(); if (r.done) return r.value; }
 }
 
 // ---------------------------------------------------------------------------
@@ -472,6 +501,8 @@ class Weather {
   update(speed) {
     this.t++;
     for (const q of this.p) {
+      const ox = q.x;
+      const oy = q.y;
       switch (this.kind) {
         case 'rain':
           q.y += q.v; q.x -= 4 + speed * 0.6;
@@ -497,6 +528,9 @@ class Weather {
         default:
           break;
       }
+      // how far it moved this step (zero if it just wrapped around), for smooth drawing
+      q.dx = Math.abs(q.x - ox) < 60 ? q.x - ox : 0;
+      q.dy = Math.abs(q.y - oy) < 60 ? q.y - oy : 0;
     }
     if (this.kind === 'rain') {
       this.flash *= 0.88;
@@ -513,8 +547,14 @@ class Weather {
     }
   }
 
-  draw(g, alpha) {
+  draw(g, alpha, lead = 0) {
     if (alpha <= 0.01) return;
+    if (lead) for (const q of this.p) { q.x += (q.dx || 0) * lead; q.y += (q.dy || 0) * lead; }
+    this.drawNow(g, alpha);
+    if (lead) for (const q of this.p) { q.x -= (q.dx || 0) * lead; q.y -= (q.dy || 0) * lead; }
+  }
+
+  drawNow(g, alpha) {
     g.save();
     g.globalAlpha = alpha;
     switch (this.kind) {
@@ -586,16 +626,55 @@ export class Background {
 
   get biome() { return BIOMES[this.index]; }
 
+  // The game width changed: rebuild the scenery strips at the new width.
+  rebuild() {
+    this.cache.clear();
+    this.pending = null;
+    this.prev = null;
+    this.fade = 1;
+    this.off = this.off.map((o) => o % W);
+    this.cur = this.built(this.index);
+    this.prepare((this.index + 1) % BIOMES.length);
+  }
+
+  store(i, set) {
+    this.cache.set(i, set);
+    // keep memory bounded: only hold the current, previous and next zones
+    for (const k of this.cache.keys()) {
+      if (this.cache.size <= 3) break;
+      if (k !== i && k !== this.index && k !== this.prevIndex) this.cache.delete(k);
+    }
+  }
+
   built(i) {
     if (!this.cache.has(i)) {
-      this.cache.set(i, buildBiome(BIOMES[i]));
-      // keep memory bounded: only hold the current, previous and next zones
-      for (const k of this.cache.keys()) {
-        if (this.cache.size <= 3) break;
-        if (k !== i && k !== this.index && k !== this.prevIndex) this.cache.delete(k);
+      if (this.pending && this.pending.i === i) {
+        // it was being prepared in the background: finish it now
+        const { it } = this.pending;
+        this.pending = null;
+        for (;;) { const r = it.next(); if (r.done) { this.store(i, r.value); break; } }
+      } else {
+        this.store(i, buildBiome(BIOMES[i]));
       }
     }
     return this.cache.get(i);
+  }
+
+  // Build biome i ahead of time, one layer per idle moment, so the next level-up doesn't hitch.
+  prepare(i) {
+    if (this.cache.has(i) || (this.pending && this.pending.i === i)) return;
+    const job = { i, it: biomeSteps(BIOMES[i]) };
+    this.pending = job;
+    const idle = window.requestIdleCallback
+      ? (f) => window.requestIdleCallback(f, { timeout: 800 })
+      : (f) => setTimeout(f, 60);
+    const step = () => {
+      if (this.pending !== job) return; // cancelled or finished elsewhere
+      const r = job.it.next();
+      if (r.done) { this.pending = null; this.store(i, r.value); return; }
+      idle(step);
+    };
+    idle(step);
   }
 
   // Move to a biome. `instant` skips the crossfade (used on reset/menu).
@@ -609,9 +688,8 @@ export class Background {
     this.cur = this.built(i);
     this.weather = new Weather(BIOMES[i].weather, this.onThunder);
     this.fade = this.prev ? 0 : 1;
-    // build the next zone ahead of time so the next level-up doesn't hitch
-    const next = (i + 1) % BIOMES.length;
-    setTimeout(() => this.built(next), 400);
+    // prepare the next zone once this transition is over (or now, if there isn't one)
+    if (!this.prev) this.prepare((i + 1) % BIOMES.length);
   }
 
   update(speed) {
@@ -619,7 +697,10 @@ export class Background {
     for (let k = 0; k < SPEEDS.length; k++) this.off[k] = (this.off[k] + speed * SPEEDS[k]) % W;
     if (this.fade < 1) {
       this.fade = Math.min(1, this.fade + 1 / FADE_FRAMES);
-      if (this.fade >= 1) this.prev = null;
+      if (this.fade >= 1) {
+        this.prev = null;
+        this.prepare((this.index + 1) % BIOMES.length);
+      }
     }
     this.weather.update(speed);
     if (this.prev) this.prev.weather.update(speed);
@@ -647,8 +728,9 @@ export class Background {
   }
 
   // Weather goes on top of everything else.
-  drawWeather(g) {
-    if (this.prev) this.prev.weather.draw(g, 1 - this.fade);
-    this.weather.draw(g, this.prev ? this.fade : 1);
+  drawWeather(g, lead = 0) {
+    if (!this.vel) lead = 0; // the scene didn't move on the last step (paused, slow motion)
+    if (this.prev) this.prev.weather.draw(g, 1 - this.fade, lead);
+    this.weather.draw(g, this.prev ? this.fade : 1, lead);
   }
 }

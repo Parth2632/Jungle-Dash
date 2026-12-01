@@ -5,7 +5,7 @@ const TOP = CEIL + 70;
 const BOT = FLOOR - 70;
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
-const START = W + 80;
+const startX = () => W + 80; // read live: the width can change
 
 export function difficulty(m) {
   return {
@@ -52,17 +52,17 @@ const SHAPES = ['line', 'wave', 'arc', 'grid', 'heart', 'arrow', 'zig'];
 // ---------------- patterns ----------------
 const PATTERNS = {
   bananas() {
-    const s = bananaShape(pick(SHAPES), START, rand(TOP + 60, BOT - 60));
+    const s = bananaShape(pick(SHAPES), startX(), rand(TOP + 60, BOT - 60));
     return { items: s.bananas, width: s.width };
   },
   vine(d) {
     const ang = pick([0, Math.PI / 2, Math.PI / 4, -Math.PI / 4, Math.PI / 2]);
     const len = rand(150, 250);
     const y = rand(TOP, BOT);
-    const items = [new ThornVine(START + 120, y, len, ang)];
+    const items = [new ThornVine(startX() + 120, y, len, ang)];
     // reward bananas on the safe side
     const cy = y > (TOP + BOT) / 2 ? rand(TOP, y - len / 2 - 60) : rand(y + len / 2 + 60, BOT);
-    if (Math.random() < 0.6) items.push(...bananaShape('line', START, cy).bananas);
+    if (Math.random() < 0.6) items.push(...bananaShape('line', startX(), cy).bananas);
     return { items, width: 320 };
   },
   vinePair() {
@@ -70,21 +70,21 @@ const PATTERNS = {
     const len = rand(170, 240);
     return {
       items: [
-        new ThornVine(START + 100, high ? TOP + 60 : BOT - 60, len, Math.PI / 2),
-        new ThornVine(START + 400, high ? BOT - 60 : TOP + 60, len, Math.PI / 2),
+        new ThornVine(startX() + 100, high ? TOP + 60 : BOT - 60, len, Math.PI / 2),
+        new ThornVine(startX() + 400, high ? BOT - 60 : TOP + 60, len, Math.PI / 2),
       ],
       width: 560,
     };
   },
   vineSpin() {
     const len = rand(190, 250);
-    return { items: [new ThornVine(START + 140, rand(TOP + 100, BOT - 100), len, Math.random() * Math.PI, pick([-1, 1]) * rand(0.018, 0.032))], width: 360 };
+    return { items: [new ThornVine(startX() + 140, rand(TOP + 100, BOT - 100), len, Math.random() * Math.PI, pick([-1, 1]) * rand(0.018, 0.032))], width: 360 };
   },
   gauntlet() {
     const items = [];
     for (let i = 0; i < 4; i++) {
       const top = i % 2 === 0;
-      items.push(new ThornVine(START + 80 + i * 250, top ? TOP + 50 : BOT - 50, rand(200, 260), Math.PI / 2));
+      items.push(new ThornVine(startX() + 80 + i * 250, top ? TOP + 50 : BOT - 50, rand(200, 260), Math.PI / 2));
     }
     return { items, width: 1050 };
   },
@@ -106,7 +106,7 @@ const PATTERNS = {
   spiders() {
     const items = [];
     const n = 3 + ((Math.random() * 3) | 0);
-    for (let i = 0; i < n; i++) items.push(new Spider(START + 60 + i * rand(140, 200), rand(TOP + 20, BOT - 20)));
+    for (let i = 0; i < n; i++) items.push(new Spider(startX() + 60 + i * rand(140, 200), rand(TOP + 20, BOT - 20)));
     return { items, width: n * 190 + 60 };
   },
   combo(d) {
@@ -152,7 +152,7 @@ export class Spawner {
     this.sincePower++;
     if (!hasPower && name !== 'pythons' && name !== 'hornets' && this.sincePower > 6 && Math.random() < 0.3) {
       this.sincePower = 0;
-      pat.items.push(new PowerUp(START + pat.width + d.gap * 0.4, rand(TOP + 40, BOT - 40), pick(POWER_TYPES)));
+      pat.items.push(new PowerUp(startX() + pat.width + d.gap * 0.4, rand(TOP + 40, BOT - 40), pick(POWER_TYPES)));
     }
     return pat.items;
   }

@@ -30,6 +30,7 @@ export default function GameCanvas() {
   const gameRef = useRef(null);
   const [hud, setHud] = useState(null);
   const [muted, setMutedState] = useState(isMuted());
+  const [aspect, setAspect] = useState(W / H);
 
   useEffect(() => {
     const game = new Game(canvasRef.current, loadSave());
@@ -40,6 +41,8 @@ export default function GameCanvas() {
     let last = performance.now();
     let acc = 0;
     let hudKey = '';
+    let hudMeters = -1;
+    let hudTime = 0;
     const loop = (now) => {
       raf = requestAnimationFrame(loop);
       acc += Math.min(100, now - last);
@@ -51,29 +54,43 @@ export default function GameCanvas() {
           acc -= STEP_MS;
         }
         game.draw(acc / STEP_MS);
-        // only re-render the React HUD when something on it actually changed
+        // Only re-render the React HUD when something on it changed. The distance counter alone
+        // changes almost every frame at speed, so on its own it refreshes at most ~10 times a second.
         const h = game.getHud();
-        const key = JSON.stringify(h);
-        if (key !== hudKey) { hudKey = key; setHud(h); }
+        const key = JSON.stringify({ ...h, meters: 0, best: 0 });
+        if (key !== hudKey || (h.meters !== hudMeters && now - hudTime > 100)) {
+          hudKey = key;
+          hudMeters = h.meters;
+          hudTime = now;
+          setHud(h);
+        }
       } catch (err) {
         acc = 0;
         console.error(err);
       }
     };
     raf = requestAnimationFrame(loop);
-    // The game's width is chosen from the window's shape when the page loads. If the window
-    // changes shape a lot (resized, rotated, fullscreen), reload while on the menu so the game
-    // fills the new shape. Never during a run.
+    // Re-fit the game whenever the visible window changes shape: resizing, rotating, going
+    // fullscreen, or the phone's address bar sliding in and out.
     let resizeTimer;
     const onResize = () => {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
-        if (game.state === 'menu' && !game.paused && Math.abs(pickWidth() - W) > 40) window.location.reload();
-      }, 400);
+        const w = pickWidth();
+        if (Math.abs(w - W) < 8) return;
+        game.resize(w);
+        setAspect(w / H);
+      }, 120);
     };
     window.addEventListener('resize', onResize);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
+    // pause automatically when the player switches apps or locks the phone
+    const onHidden = () => { if (document.hidden && game.state === 'playing') game.setPaused(true); };
+    document.addEventListener('visibilitychange', onHidden);
     return () => {
       window.removeEventListener('resize', onResize);
+      if (window.visualViewport) window.visualViewport.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onHidden);
       clearTimeout(resizeTimer);
       cancelAnimationFrame(raf);
       input.destroy();
@@ -109,9 +126,9 @@ export default function GameCanvas() {
 
   return (
     <div className="page">
-      <div className="stage" ref={stageRef} style={{ '--ar': W / H }}>
+      <div className="stage" ref={stageRef} style={{ '--ar': aspect }}>
         <canvas ref={canvasRef} width={W} height={H} />
-        {hud && (state === 'playing' || state === 'dying') && <Hud hud={hud} />}
+        {hud && (state === 'playing' || state === 'dying') && <Hud hud={hud} onPause={() => gameRef.current.setPaused(true)} />}
         {hud && state === 'menu' && (
           <Menu hud={hud} onPlay={start} onSkin={(id) => gameRef.current.buyOrEquip(id)} />
         )}

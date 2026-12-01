@@ -203,7 +203,8 @@ export class Player {
   }
 
   draw(g, skin, opts = {}) {
-    const { dead = false, alpha = 1 } = opts;
+    // dy: how far to draw him above/below his simulated height (smoothing between steps)
+    const { dead = false, alpha = 1, dy = 0 } = opts;
     const t = this.t;
     const p = this.pose(dead);
     const { run, ph, bob, sx, sy } = p;
@@ -222,6 +223,9 @@ export class Player {
         g.beginPath(); g.ellipse(this.x - 4, FLOOR + 3, 28 * (0.55 + 0.45 * k), 5.5 * (0.55 + 0.45 * k), 0, 0, Math.PI * 2); g.fill();
       }
     }
+
+    // everything below moves with the smoothing offset; the shadow above stays on the ground
+    g.translate(0, dy);
 
     // scarf and tail are simulated in screen space, drawn behind the body
     if (this.chainsReady) {

@@ -1,4 +1,4 @@
-import { W, H, FLOOR, PX_PER_M, MILESTONE } from './constants';
+import { W, H, FLOOR, PX_PER_M, MILESTONE, setWidth } from './constants';
 import { Background } from './background';
 import { Player } from './player';
 import { Particles } from './particles';
@@ -16,7 +16,8 @@ const POWER_COLOR = POWER_COLORS;
 
 export class Game {
   constructor(canvas, save) {
-    this.g = canvas.getContext('2d');
+    // opaque canvas: the browser doesn't have to blend it with the page behind every frame
+    this.g = canvas.getContext('2d', { alpha: false });
     this.save = save;
     this.bg = new Background(() => sfx.thunder());
     this.player = new Player();
@@ -103,6 +104,7 @@ export class Game {
     this.t++;
     this.vel = 0;     // how far the world scrolled this step (used to draw smoothly between steps)
     this.bg.vel = 0;
+    this.fx.moved = false;
     if (this.state === 'playing' && input.wasPressed('KeyP', 'Escape')) this.setPaused(!this.paused);
     if (this.paused) return;
     this.player.secondary(this.speed); // tail + scarf spring physics
@@ -317,13 +319,25 @@ export class Game {
   }
 
   // ---------- rendering ----------
+  // Change the game width to fit a new window shape, keeping the current run going.
+  resize(w) {
+    if (w === W) return;
+    setWidth(w);
+    this.g.canvas.width = w; // also clears the canvas; the next frame redraws everything
+    this.bg.rebuild();
+  }
+
   // `lead` (0..1) is the time since the last game step, as a fraction of a step. The world is
   // drawn that far ahead so motion stays smooth when the screen refreshes faster than 60 Hz.
   draw(lead = 0) {
     const g = this.g;
     if (this.paused) lead = 0;
     g.save();
-    if (this.shake > 0.5) g.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
+    if (this.shake > 0.5) {
+      g.fillStyle = '#0b1f12'; // the canvas is opaque, so cover the edge the shake uncovers
+      g.fillRect(0, 0, W, H);
+      g.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
+    }
     this.bg.draw(g, lead);
 
     const pw = this.powers;
@@ -351,13 +365,12 @@ export class Game {
       dy = Math.max(p.top, Math.min(p.bottom, p.y + p.vy * lead)) - p.y;
     }
     g.save();
-    g.translate(0, dy);
     // magnet aura
     if (pw.magnet > 0 && this.state === 'playing') {
       g.strokeStyle = `rgba(255,210,63,${0.25 + 0.15 * Math.sin(this.t * 0.2)})`;
       g.lineWidth = 3;
       g.setLineDash([8, 10]);
-      g.beginPath(); g.arc(p.x, p.y, 70 + (this.t % 30), 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.arc(p.x, p.y + dy, 70 + (this.t % 30), 0, Math.PI * 2); g.stroke();
       g.setLineDash([]);
     }
     if (pw.turbo > 0) {
@@ -375,20 +388,20 @@ export class Game {
       g.restore();
     }
     const blink = this.grace > 0 && Math.floor(this.grace / 5) % 2 === 0;
-    p.draw(g, this.skin, { dead: this.state === 'dying' || this.state === 'over', alpha: blink ? 0.35 : 1 });
+    p.draw(g, this.skin, { dead: this.state === 'dying' || this.state === 'over', alpha: blink ? 0.35 : 1, dy });
     if (pw.shield && this.state === 'playing') {
-      const gr = g.createRadialGradient(p.x, p.y - 10, 20, p.x, p.y - 10, 60);
+      const gr = g.createRadialGradient(p.x, p.y + dy - 10, 20, p.x, p.y + dy - 10, 60);
       gr.addColorStop(0, 'rgba(63,207,90,0)');
       gr.addColorStop(1, 'rgba(63,207,90,0.45)');
       g.fillStyle = gr;
-      g.beginPath(); g.arc(p.x, p.y - 10, 60, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(p.x, p.y + dy - 10, 60, 0, Math.PI * 2); g.fill();
       g.strokeStyle = 'rgba(170,240,140,0.9)';
       g.lineWidth = 3;
       g.stroke();
     }
     g.restore();
-    this.fx.draw(g);
-    this.bg.drawWeather(g);
+    this.fx.draw(g, lead);
+    this.bg.drawWeather(g, lead);
     g.restore();
   }
 

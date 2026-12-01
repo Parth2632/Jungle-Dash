@@ -14,7 +14,7 @@ function Ring({ p }) {
   );
 }
 
-export default function Hud({ hud }) {
+export default function Hud({ hud, onPause }) {
   return (
     <div className="hud">
       <div className="hud-left">
@@ -24,6 +24,18 @@ export default function Hud({ hud }) {
       <div className="hud-right">
         <div className="pill small">Best {Math.max(hud.best, hud.meters)} m</div>
         <div className="pill small">Lv {hud.level}</div>
+        {hud.state === 'playing' && (
+          <button
+            className="pause-btn"
+            aria-label="Pause"
+            // stop the tap from also reaching the game, where it would make the monkey fly
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onPause}
+          >
+            <span />
+            <span />
+          </button>
+        )}
       </div>
       <div className="powers">
         {hud.powers.map((p) => <Ring key={p.type} p={p} />)}

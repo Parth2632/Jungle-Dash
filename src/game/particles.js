@@ -24,6 +24,8 @@ export class Particles {
   }
 
   update(scroll = 0) {
+    this.scroll = scroll;
+    this.moved = true;
     const L = this.list;
     for (let i = L.length - 1; i >= 0; i--) {
       const p = L[i];
@@ -37,8 +39,16 @@ export class Particles {
     }
   }
 
-  draw(g) {
+  // `lead` (0..1): fraction of a game step since the last update. Each particle is drawn that
+  // much further along its path so it moves smoothly on screens faster than 60 Hz.
+  draw(g, lead = 0) {
+    if (!this.moved) lead = 0;
     for (const p of this.list) {
+      // draw ahead by shifting the particle in place for this draw, then putting it back
+      const ox = lead ? (p.vx - (p.scroll ? this.scroll : 0)) * lead : 0;
+      const oy = lead ? p.vy * lead : 0;
+      p.x += ox;
+      p.y += oy;
       const k = Math.max(0, p.life / p.max);
       g.globalAlpha = p.type === 'smoke' ? k * 0.45 : Math.min(1, k * 1.5);
       if (p.type === 'ring') {
@@ -83,6 +93,8 @@ export class Particles {
         g.arc(p.x, p.y, Math.max(0.5, p.size), 0, Math.PI * 2);
         g.fill();
       }
+      p.x -= ox;
+      p.y -= oy;
     }
     g.globalAlpha = 1;
   }

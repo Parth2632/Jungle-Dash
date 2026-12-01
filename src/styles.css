@@ -199,6 +199,24 @@ kbd {
 .pill b { font-weight: 700; }
 .pill.small { font-size: max(9px, calc(1.5 * var(--u))); }
 .pill.coins { animation: bump 0.18s ease-out; }
+/* pause button: big enough to hit with a thumb on a phone */
+.pause-btn {
+  pointer-events: auto;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22%;
+  width: max(40px, calc(4.6 * var(--u)));
+  height: max(40px, calc(4.6 * var(--u)));
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  border: 3px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+  touch-action: manipulation;
+}
+.pause-btn span { width: 18%; height: 42%; border-radius: 2px; background: var(--ink); }
+.pause-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 @keyframes bump { from { transform: scale(1.18); } }
 .powers { position: absolute; top: calc(12 * var(--u)); left: calc(1.6 * var(--u)); display: flex; gap: calc(0.6 * var(--u)); }
 .ring { position: relative; width: calc(4.4 * var(--u)); height: calc(4.4 * var(--u)); min-width: 38px; min-height: 38px; }
