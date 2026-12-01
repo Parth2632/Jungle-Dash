@@ -7,7 +7,7 @@ import { sfx, thrustSound, music } from './audio';
 
 // each biome shifts the music key a little (semitones)
 const BIOME_KEYS = [0, 2, -3, -5, 5];
-const MENU_BPM = 104;
+const MENU_BPM = 112;
 const MUSIC_MAX_BPM = 148;
 import { writeSave, skinById, SKINS } from './save';
 import { POWER_COLORS } from './entities';
@@ -132,9 +132,9 @@ export class Game {
     const d = difficulty(this.meters);
     const target = d.speed * (pw.turbo > 0 ? 2.1 : 1);
     this.speed += (target - this.speed) * (pw.turbo > 0 ? 0.08 : 0.03);
-    // music speeds up steadily with distance: +4 BPM every level (350 m), from 116 at the
-    // start to a ceiling of 148, reached at 2800 m (level 9), so it never gets frantic
-    const bpm = Math.min(MUSIC_MAX_BPM, 116 + (this.meters / MILESTONE) * 4);
+    // music speeds up steadily with distance: +4 BPM every level (350 m), from 118 at the
+    // start to a ceiling of 148, reached at 2625 m (level 8), so it never gets frantic
+    const bpm = Math.min(MUSIC_MAX_BPM, 118 + (this.meters / MILESTONE) * 4);
     music.setTempo(bpm);
     this.player.bpm = bpm;
     this.meters += this.speed / PX_PER_M;

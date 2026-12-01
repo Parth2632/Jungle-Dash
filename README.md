@@ -58,7 +58,7 @@ There is also a GitHub Pages workflow (`.github/workflows/deploy.yml`). It only 
   - 🌶️ Chili rush: you're invincible and smash through obstacles.
   - ×2 Double bananas.
   - 🪶 Feather glide: floatier, finer control.
-- **Music:** an original, upbeat jungle groove generated live: a catchy marimba hook with freshly improvised phrases in between (so it never loops exactly), warm pads, a bouncy bass, four-on-the-floor kick, clap, hi-hats, hand drums and fills. It speeds up as you go faster, changes key in each biome, drops to just pads, marimba and shaker when you crash or are in the menu, and stops while paused. The 🔊 button mutes it along with the sound effects.
+- **Music:** an original jungle groove (marimba, bongos, congas, shaker and bass), generated live. It speeds up steadily as you go further (up to a cap of 148 BPM), changes key in each biome, drops to just marimba and shaker when you crash or are in the menu, and stops while paused. The 🔊 button mutes it along with the sound effects.
 - **Close calls:** skimming past a hazard gives +5 bananas.
 - **Saving:** your best distance and total bananas are stored in the browser. Spend bananas on monkey skins in the menu.
 
