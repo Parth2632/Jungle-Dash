@@ -1,4 +1,4 @@
-import { W, H, FLOOR, CEIL } from './constants';
+import { W, H, FLOOR, CEIL, viewLeft, viewRight } from './constants';
 import { glow, drawGlow, bake, stamp } from './sprites';
 
 const OUT = '#1f2a1a';
@@ -303,7 +303,7 @@ export class Hornet {
     if (!this.active) {
       // wooden warning sign
       const blink = Math.floor(this.t / 6) % 2 === 0;
-      const sx = W - 46;
+      const sx = viewRight() - 46; // pinned to the visible right edge
       g.strokeStyle = OUT;
       g.lineWidth = 3;
       g.fillStyle = blink ? '#ffd23f' : '#ff8a3d';
@@ -428,7 +428,7 @@ export class Python {
     }
 
     // bushes on both edges
-    for (const [x, dir] of [[-50 + 70 * slide, 1], [W + 50 - 70 * slide, -1]]) {
+    for (const [x, dir] of [[viewLeft() - 50 + 70 * slide, 1], [viewRight() + 50 - 70 * slide, -1]]) {
       const shake = !out && dir === -1 ? Math.sin(this.t * 1.4) * 3 * (this.t / this.warnT) : 0;
       bush(g, x + shake, this.y);
     }

@@ -1,4 +1,4 @@
-import { W, H, FLOOR, PX_PER_M, MILESTONE, setWidth } from './constants';
+import { W, H, FLOOR, CEIL, PX_PER_M, MILESTONE, ZOOM, setWidth } from './constants';
 import { Background } from './background';
 import { Player } from './player';
 import { Particles } from './particles';
@@ -338,6 +338,11 @@ export class Game {
       g.fillRect(0, 0, W, H);
       g.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
     }
+    // zoom in around the centre of the play area (between the canopy and the floor)
+    const zy = (CEIL + FLOOR) / 2;
+    g.translate(W / 2, zy);
+    g.scale(ZOOM, ZOOM);
+    g.translate(-W / 2, -zy);
     this.bg.draw(g, lead);
 
     const pw = this.powers;

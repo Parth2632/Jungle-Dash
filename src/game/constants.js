@@ -19,6 +19,12 @@ export function pickWidth() {
 export let W = pickWidth();
 export function setWidth(w) { W = w; }
 export const H = 720;
+// The view is zoomed in slightly around the middle of the play area, so the monkey, bananas
+// and hazards look bigger. 1 = no zoom. The edges of the 720-high world are trimmed a little.
+export const ZOOM = 1.2;
+// Left and right edges of what's actually on screen, in world coordinates.
+export const viewLeft = () => W / 2 - W / (2 * ZOOM);
+export const viewRight = () => W / 2 + W / (2 * ZOOM);
 export const FLOOR = 640;   // y of the jungle floor
 export const CEIL = 78;     // y of the bottom of the ceiling pipe
 export const STEP_MS = 1000 / 60;
