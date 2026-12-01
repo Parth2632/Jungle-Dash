@@ -236,6 +236,8 @@ kbd {
   paint-order: stroke fill;
   text-shadow: 0 calc(0.5 * var(--u)) 0 var(--ink);
   animation: bannerIn 2s ease-out both;
+  will-change: transform, opacity; /* animate on its own layer, not by repainting the text */
+  pointer-events: none;
 }
 .banner small { display: block; font-size: 0.45em; color: var(--sun); }
 @keyframes bannerIn {

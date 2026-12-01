@@ -91,8 +91,18 @@ function layer(draw, seed = null) {
     }
   };
   paint(g);
-  c.rows = usedRows(paint);
-  return c;
+  const [y0, h] = usedRows(paint);
+  if (h <= 0 || h >= H) { c.rows = [0, h <= 0 ? 0 : H]; c.y0 = 0; return c; }
+  // Keep only the rows that hold anything. Most layers are mostly empty, so this cuts the
+  // memory (and the GPU upload when a new biome first appears) to a fraction.
+  const t = document.createElement('canvas');
+  t.width = W;
+  t.height = h;
+  t.getContext('2d').drawImage(c, 0, y0, W, h, 0, 0, W, h);
+  c.width = 0; // free the full-size canvas right away
+  t.rows = [y0, h];
+  t.y0 = y0;
+  return t;
 }
 
 // The rows of a layer that actually contain anything (most of each layer is transparent).
@@ -455,6 +465,7 @@ function* biomeSteps(b) {
   // painting a full-screen translucent rectangle every frame.
   for (const c of [sky, clouds, far, mid]) {
     const g = c.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, -(c.y0 || 0)); // cropped layers: draw in world coordinates
     g.globalCompositeOperation = 'source-atop';
     g.fillStyle = b.haze;
     g.fillRect(0, 0, W, FLOOR);
@@ -465,6 +476,7 @@ function* biomeSteps(b) {
   if (b.calm) {
     for (const c of [sky, clouds, far, mid, floor]) {
       const g = c.getContext('2d');
+      g.setTransform(1, 0, 0, 1, 0, -(c.y0 || 0));
       g.globalCompositeOperation = 'source-atop';
       g.fillStyle = `rgba(36,48,56,${c === floor ? b.calm * 0.45 : b.calm})`;
       g.fillRect(0, 0, W, H);
@@ -625,7 +637,7 @@ class Weather {
 
 // ---------------------------------------------------------------------------
 const SPEEDS = [0.06, 0.18, 0.42, 1];
-const FADE_FRAMES = 150;
+const FADE_FRAMES = 100; // 1.7 s: during a fade both biomes are drawn, so keep it short
 
 export class Background {
   constructor(onThunder) {
@@ -642,6 +654,7 @@ export class Background {
   rebuild() {
     this.cache.clear();
     this.pending = null;
+    this.warm = [];
     this.prev = null;
     this.fade = 1;
     this.off = this.off.map((o) => o % W);
@@ -683,10 +696,16 @@ export class Background {
     const step = () => {
       if (this.pending !== job) return; // cancelled or finished elsewhere
       const r = job.it.next();
-      if (r.done) { this.pending = null; this.store(i, r.value); return; }
+      if (r.done) { this.pending = null; this.store(i, r.value); this.warmUp(r.value); return; }
       idle(step);
     };
     idle(step);
+  }
+
+  // Queue a freshly built biome's images to be touched once each, one per frame, so the
+  // browser moves them to the GPU ahead of time instead of all at once on the level-up frame.
+  warmUp(set) {
+    this.warm = [...(this.warm || []), set.sky, ...set.layers];
   }
 
   // Move to a biome. `instant` skips the crossfade (used on reset/menu).
@@ -728,13 +747,15 @@ export class Background {
       const [y0, h] = set.rows[k];
       if (h <= 0) return;
       const o = (this.off[k] + (this.vel || 0) * SPEEDS[k] * lead) % W;
-      g.drawImage(img, 0, y0, W, h, -o, y0, W, h);
-      g.drawImage(img, 0, y0, W, h, W - o - 0.5, y0, W, h); // half-pixel overlap hides the seam
+      g.drawImage(img, 0, 0, W, h, -o, y0, W, h);
+      g.drawImage(img, 0, 0, W, h, W - o - 0.5, y0, W, h); // half-pixel overlap hides the seam
     });
     g.globalAlpha = 1;
   }
 
   draw(g, lead = 0) {
+    // (drawn under the sky, so it never shows)
+    if (this.warm && this.warm.length) { const c = this.warm.shift(); if (c.width && c.height) g.drawImage(c, 0, 0, 1, 1, 0, 0, 1, 1); }
     if (this.prev) this.drawSet(g, this.prev.set, 1, lead);
     this.drawSet(g, this.cur, this.prev ? this.fade : 1, lead);
   }
