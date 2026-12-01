@@ -626,6 +626,8 @@ function head(g, p, dead, skin, pal, t) {
     g.stroke();
     sunglasses(g, t, p.thrusting);
   }
+  // headphones over the ear, drawn after the shades so the arm tucks under the cup
+  headphones(g, skin.band, beat, dead);
 
   // nostrils
   g.fillStyle = OUT;
@@ -646,6 +648,30 @@ function head(g, p, dead, skin, pal, t) {
   } else { g.moveTo(10, 8.5); g.quadraticCurveTo(15, 9.5, 18.5, 6.5); } // smirk
   g.stroke();
 
+  g.restore();
+}
+
+// Over-ear headphones: band over the crown, a padded cup on the near ear, and a light that pulses on the beat.
+function headphones(g, accent, beat, dead) {
+  const band = () => { g.beginPath(); g.moveTo(-8.5, -4); g.quadraticCurveTo(-10.5, -23, 7.5, -16.5); };
+  g.lineCap = 'round';
+  g.strokeStyle = OUT; g.lineWidth = 5.4; band(); g.stroke();
+  g.strokeStyle = '#2f333b'; g.lineWidth = 2.8; band(); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 0.9;
+  g.beginPath(); g.moveTo(-8.6, -10); g.quadraticCurveTo(-8.4, -18.6, 0, -18.8); g.stroke();
+  // cushion against the head, then the shell
+  fill(g, () => { g.beginPath(); g.ellipse(-5.8, 0.6, 4, 6.6, -0.2, 0, Math.PI * 2); }, '#1d2025', 1.6);
+  shaded(g, () => { g.beginPath(); g.ellipse(-8, 0.6, 4.8, 6.4, -0.2, 0, Math.PI * 2); },
+    '#363b44', [['#24272d', -10.5, 3.5, 3, 5]], [['#737a86', -6.8, -3, 2, 1.3]], 2);
+  // coloured ring that matches the scarf
+  g.strokeStyle = accent; g.lineWidth = 1.5;
+  g.beginPath(); g.ellipse(-8, 0.6, 2.8, 4, -0.2, 0, Math.PI * 2); g.stroke();
+  // beat light: flashes on each beat, then fades
+  const pulse = dead ? 0 : Math.pow(1 - (beat % 1), 3);
+  g.save();
+  g.globalAlpha *= 0.35 + pulse * 0.65;
+  g.fillStyle = accent;
+  g.beginPath(); g.arc(-8, 0.6, 1.2 + pulse * 0.7, 0, Math.PI * 2); g.fill();
   g.restore();
 }
 
