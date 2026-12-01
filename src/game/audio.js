@@ -122,41 +122,43 @@ export function sadTrombone() {
 }
 
 // ---------------------------------------------------------------------------
-// Background music: an original jungle groove sequenced live with Web Audio.
-// Marimba melody, bongos + congas, shaker, wood-block clave and a bouncy bass.
-// In the menu (or after a crash) only the marimba, pads and shaker play;
-// during a run the full percussion kicks in. Tempo follows the run speed and
-// each biome shifts the key so every zone sounds a little different.
+// Background music: an original, upbeat jungle groove sequenced live with Web Audio.
+// A catchy marimba hook that comes back every few bars, with freshly improvised
+// phrases in between (over a pentatonic scale, so it never sounds wrong and never
+// loops exactly), warm pads, a bouncy bass, kick, clap, hi-hats and hand drums.
+// A low-pass filter keeps the top end smooth so it drives without being shrill.
+// In the menu (or after a crash) only pads, marimba and a soft shaker play.
+// The tempo climbs with run speed and each biome shifts the key.
 // ---------------------------------------------------------------------------
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
-const CHORDS = [[48, 52, 55], [45, 48, 52], [41, 45, 48], [43, 47, 50]]; // C Am F G
-const MEL_A = [
-  [72, 0, 76, 79, 0, 76, 0, 72, 74, 0, 76, 0, 79, 0, 0, 0],
-  [81, 0, 79, 76, 0, 72, 0, 76, 74, 0, 72, 0, 69, 0, 0, 0],
-  [72, 0, 74, 77, 0, 74, 0, 72, 77, 0, 81, 0, 79, 0, 77, 0],
-  [79, 0, 74, 0, 76, 0, 79, 0, 81, 79, 76, 74, 74, 0, 0, 0],
+// 8 bars: Cmaj7  Am7  Fmaj7  G6  |  Em7  Am7  Dm7  G7
+const CHORDS = [
+  [48, 52, 55, 59], [45, 48, 52, 55], [41, 45, 48, 52], [43, 47, 50, 52],
+  [40, 43, 47, 50], [45, 48, 52, 55], [38, 41, 45, 48], [43, 47, 50, 53],
 ];
-const MEL_B = [
-  [84, 0, 84, 0, 81, 0, 79, 0, 81, 84, 0, 79, 0, 76, 0, 0],
-  [81, 0, 81, 0, 79, 0, 76, 0, 79, 81, 0, 76, 0, 72, 0, 0],
-  [77, 0, 81, 0, 84, 0, 81, 0, 77, 0, 81, 0, 84, 86, 84, 0],
-  [83, 0, 79, 0, 74, 0, 79, 0, 83, 0, 86, 0, 84, 0, 0, 0],
-];
-const FORM = [MEL_A, MEL_A, MEL_B, MEL_A];
-// bass: semitone offsets from the chord root (-1 = rest), syncopated
-const BASS = [0, -1, -1, 12, -1, -1, 7, -1, 0, -1, 0, 12, -1, -1, 7, -1];
-const LOW_CONGA = [3, 6, 11, 14];
-const BONGO = [2, 7, 10, 12, 15];
-const CLAVE = [0, 3, 6, 10, 12];
+// the hook: bars 0-1 state it, bars 4-5 answer it; the other bars are improvised
+const HOOK = {
+  0: [76, 0, 0, 79, 0, 0, 76, 0, 74, 0, 72, 0, 74, 0, 0, 0],
+  1: [72, 0, 0, 74, 0, 0, 76, 0, 79, 0, 0, 0, 76, 0, 0, 0],
+  4: [76, 0, 0, 79, 0, 0, 81, 0, 79, 0, 76, 0, 74, 0, 0, 0],
+  5: [72, 0, 0, 74, 0, 0, 72, 0, 69, 0, 0, 0, 72, 0, 0, 0],
+};
+const SCALE = [64, 67, 69, 72, 74, 76, 79, 81]; // C major pentatonic
+// bass: semitone offsets from the chord root (-1 = rest), bouncy and syncopated
+const BASS = [0, -1, 12, 0, -1, 0, 7, -1, 0, -1, 12, 0, -1, 7, 10, 12];
 
 let musicGain = null;
+let musicTone = null;
 let musicOn = true;
 let timer = null;
 let nextTime = 0;
 let step = 0;
-let bpm = 112;
+let bpm = 96;
 let key = 0;
-let full = false; // percussion + bass on during a run
+let full = false; // bass + percussion on during a run
+let seed = 12345;
+let melIdx = 4;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 function note(time, freq, dur, type, vol, dest, attack = 0.005) {
   const o = ac.createOscillator();
@@ -171,26 +173,25 @@ function note(time, freq, dur, type, vol, dest, attack = 0.005) {
   o.stop(time + dur + 0.05);
 }
 
-// wooden mallet sound: a sine plus a short bright overtone
+// wooden mallet: a sine with a short bright overtone
 function marimba(time, freq, vol, dest) {
-  note(time, freq, 0.45, 'sine', vol, dest, 0.003);
-  note(time, freq * 3.98, 0.06, 'sine', vol * 0.45, dest, 0.002);
-  note(time, freq * 2, 0.18, 'triangle', vol * 0.25, dest, 0.003);
+  note(time, freq, 0.5, 'sine', vol, dest, 0.004);
+  note(time, freq * 3.98, 0.05, 'sine', vol * 0.3, dest, 0.002);
+  note(time, freq * 2, 0.16, 'triangle', vol * 0.2, dest, 0.003);
 }
 
 // hand drum: pitch drops quickly after the hit
 function drum(time, freq, dur, vol, dest) {
   const o = ac.createOscillator();
   o.type = 'sine';
-  o.frequency.setValueAtTime(freq * 1.7, time);
-  o.frequency.exponentialRampToValueAtTime(freq, time + 0.025);
+  o.frequency.setValueAtTime(freq * 1.5, time);
+  o.frequency.exponentialRampToValueAtTime(freq, time + 0.03);
   const g = ac.createGain();
   g.gain.setValueAtTime(vol, time);
   g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
   o.connect(g).connect(dest);
   o.start(time);
   o.stop(time + dur + 0.05);
-  hit(time, 0.015, 3000, vol * 0.25, 'bandpass', dest); // slap
 }
 
 function hit(time, dur, freq, vol, type, dest) {
@@ -208,51 +209,72 @@ function hit(time, dur, freq, vol, type, dest) {
 }
 
 function playStep(s, time) {
-  const bar = Math.floor(s / 16) % 16;
+  const bar = Math.floor(s / 16) % 8;
   const i = s % 16;
-  const chord = CHORDS[bar % 4];
-  const mel = FORM[Math.floor(bar / 4)][bar % 4][i];
+  const chord = CHORDS[bar];
   const sixteenth = 60 / bpm / 4;
   const out = musicGain;
   const k = key;
 
-  if (mel) marimba(time, mtof(mel + k), full ? 0.11 : 0.08, out);
-  // shaker on every eighth, accented off-beats
-  if (i % 2 === 0) hit(time, 0.045, 6500, i % 4 === 2 ? 0.05 : 0.025, 'highpass', out);
-
-  if (!full) {
-    // soft pad chord at the start of each bar
-    if (i === 0) chord.forEach((m) => note(time, mtof(m + 12 + k), sixteenth * 14, 'sine', 0.025, out, 0.25));
-    return;
+  // warm pad under everything, held for the bar
+  if (i === 0) {
+    chord.forEach((m) => {
+      note(time, mtof(m + 12 + k), sixteenth * 16, 'sine', full ? 0.015 : 0.022, out, 0.3);
+      note(time, mtof(m + 12 + k) * 1.003, sixteenth * 16, 'triangle', 0.008, out, 0.4);
+    });
   }
 
-  // marimba chord stabs
-  if (i === 4 || i === 12) chord.forEach((m) => marimba(time, mtof(m + 12 + k), 0.035, out));
+  // melody: the hook on its bars, improvised eighth-note phrases elsewhere
+  const hook = HOOK[bar];
+  if (hook) {
+    if (hook[i]) {
+      melIdx = Math.max(0, SCALE.indexOf(hook[i]));
+      marimba(time, mtof(hook[i] + k), full ? 0.1 : 0.065, out);
+    }
+  } else if (i % 2 === 0) {
+    const chance = (bar === 7 && i >= 8 ? 0.15 : full ? 0.65 : 0.45) * (i % 4 === 0 ? 1.2 : 1);
+    if (rnd() < chance) {
+      melIdx = Math.max(0, Math.min(SCALE.length - 1, melIdx + Math.round((rnd() - 0.5) * 4)));
+      marimba(time, mtof(SCALE[melIdx] + k), full ? 0.08 : 0.06, out);
+    }
+  }
+
+  // shaker
+  if (i % 2 === 0) hit(time, 0.045, 7500, full ? (i % 4 === 2 ? 0.04 : 0.02) : 0.018, 'highpass', out);
+
+  if (!full) return;
+
+  // plucked arpeggio on the off-beat eighths for drive
+  if (i % 4 === 2) note(time, mtof(chord[(i >> 2) % chord.length] + 24 + k), sixteenth * 1.5, 'triangle', 0.028, out, 0.003);
   // bass
   const b = BASS[i];
-  if (b >= 0) note(time, mtof(chord[0] - 12 + b + k), sixteenth * 1.8, 'triangle', 0.2, out);
-  // soft kick
-  if (i === 0 || i === 8) {
+  if (b >= 0) note(time, mtof(chord[0] - 12 + b + k), sixteenth * 1.7, 'triangle', 0.15, out, 0.006);
+  // kick: 1, 3 and a push into beat 3
+  if (i % 4 === 0 || (i === 14 && bar % 2 === 1)) {
     const o = ac.createOscillator();
     const g = ac.createGain();
     o.frequency.setValueAtTime(130, time);
     o.frequency.exponentialRampToValueAtTime(42, time + 0.12);
-    g.gain.setValueAtTime(0.3, time);
+    g.gain.setValueAtTime(0.22, time);
     g.gain.exponentialRampToValueAtTime(0.0001, time + 0.18);
     o.connect(g).connect(out);
     o.start(time);
     o.stop(time + 0.22);
   }
-  if (LOW_CONGA.includes(i)) drum(time, 180, 0.22, 0.2, out);
-  if (BONGO.includes(i)) drum(time, i === 15 ? 420 : 360, 0.1, 0.13, out);
-  if (CLAVE.includes(i) && bar % 2 === 0) note(time, 1250, 0.05, 'triangle', 0.06, out, 0.001);
+  // clap on 2 and 4
+  if (i === 4 || i === 12) { hit(time, 0.12, 1600, 0.09, 'bandpass', out); hit(time + 0.012, 0.08, 2200, 0.05, 'bandpass', out); }
+  // drum fill rolling into the next 8 bars
+  if (bar === 7 && i >= 12) drum(time, 220 + (i - 12) * 40, 0.12, 0.1, out);
+  // hand drums
+  if (i === 3 || i === 11) drum(time, 180, 0.2, 0.12, out);
+  if (i === 7 || i === 14 || (i === 15 && bar % 2 === 1)) drum(time, i === 15 ? 400 : 340, 0.1, 0.09, out);
 }
 
 function schedule() {
   while (nextTime < ac.currentTime + 0.12) {
     playStep(step, nextTime);
     nextTime += 60 / bpm / 4;
-    step = (step + 1) % 256;
+    step = (step + 1) % 128;
   }
 }
 
@@ -263,11 +285,16 @@ export const music = {
     if (restart) step = 0;
     if (timer) return;
     if (!musicGain) {
+      // everything passes through a low-pass filter so the music stays soft and warm
+      musicTone = ac.createBiquadFilter();
+      musicTone.type = 'lowpass';
+      musicTone.frequency.value = 5000;
+      musicTone.connect(master);
       musicGain = ac.createGain();
-      musicGain.connect(master);
+      musicGain.connect(musicTone);
     }
     musicGain.gain.cancelScheduledValues(ac.currentTime);
-    musicGain.gain.setValueAtTime(musicOn ? 0.8 : 0, ac.currentTime);
+    musicGain.gain.setValueAtTime(musicOn ? 0.75 : 0, ac.currentTime);
     nextTime = ac.currentTime + 0.05;
     timer = setInterval(schedule, 25);
   },
@@ -282,7 +309,7 @@ export const music = {
   get playing() { return !!timer; },
   setEnabled(on) {
     musicOn = on;
-    if (musicGain) musicGain.gain.setTargetAtTime(on ? 0.8 : 0, ac.currentTime, 0.05);
+    if (musicGain) musicGain.gain.setTargetAtTime(on ? 0.75 : 0, ac.currentTime, 0.05);
   },
   get enabled() { return musicOn; },
 };
