@@ -184,9 +184,7 @@ kbd {
 
 /* ---------- HUD ---------- */
 .hud { position: absolute; inset: 0; pointer-events: none; }
-.hud-left, .hud-right { position: absolute; top: calc(7.5 * var(--u)); display: flex; gap: calc(0.8 * var(--u)); }
-.hud-left { left: calc(1.6 * var(--u)); }
-.hud-right { right: calc(1.6 * var(--u)); }
+.hud-right { position: absolute; top: calc(7.5 * var(--u)); right: calc(1.6 * var(--u)); display: flex; align-items: center; gap: calc(0.8 * var(--u)); }
 .pill {
   background: rgba(255, 255, 255, 0.92);
   border: 3px solid var(--ink);

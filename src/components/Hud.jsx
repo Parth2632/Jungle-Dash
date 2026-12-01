@@ -17,11 +17,9 @@ function Ring({ p }) {
 export default function Hud({ hud, onPause }) {
   return (
     <div className="hud">
-      <div className="hud-left">
+      <div className="hud-right">
         <div className="pill dist"><b>{hud.meters}</b> m</div>
         <div className="pill coins" key={hud.coins}><span className="coin-ico" /> <b>{hud.coins}</b></div>
-      </div>
-      <div className="hud-right">
         <div className="pill small">Best {Math.max(hud.best, hud.meters)} m</div>
         <div className="pill small">Lv {hud.level}</div>
         {hud.state === 'playing' && (
