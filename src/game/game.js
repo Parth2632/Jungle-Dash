@@ -128,7 +128,9 @@ export class Game {
     const target = d.speed * (pw.turbo > 0 ? 2.1 : 1);
     this.speed += (target - this.speed) * (pw.turbo > 0 ? 0.08 : 0.03);
     // music speeds up with the run
-    music.setTempo(Math.min(150, 118 + (d.speed - 6.5) * 2.6));
+    const bpm = Math.min(150, 118 + (d.speed - 6.5) * 2.6);
+    music.setTempo(bpm);
+    this.player.bpm = bpm;
     this.meters += this.speed / PX_PER_M;
 
     // player
@@ -222,6 +224,7 @@ export class Game {
     if (e.type === 'shield') pw.shield = true;
     else pw[e.type] = DURATION[e.type];
     this.toast(names[e.type], POWER_COLOR[e.type]);
+    this.player.cheer();
     this.fx.ring(e.x, e.y, POWER_COLOR[e.type], 20, 90, 24, 8);
     this.fx.burst(e.x, e.y, 20, POWER_COLOR[e.type], { speed: 7, size: 5, g: 0 });
     sfx.power();
@@ -261,6 +264,7 @@ export class Game {
         this.coins += bonus;
         this.nearMisses++;
         this.toast(`+${bonus} Close call!`, '#7cf06b');
+        this.player.flip();
         sfx.near();
       }
     }
