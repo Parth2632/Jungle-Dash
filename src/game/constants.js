@@ -5,8 +5,8 @@ export const FLOOR = 640;   // y of the jungle floor
 export const CEIL = 78;     // y of the bottom of the ceiling pipe
 export const STEP_MS = 1000 / 60;
 
-export const GRAVITY = 0.55;
-export const THRUST = 1.15;
+export const GRAVITY = 0.5;
+export const THRUST = 1.12;
 export const MAX_VY = 10;
 
 export const BASE_SPEED = 6.5;   // px per frame

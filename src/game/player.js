@@ -70,7 +70,7 @@ export class Player {
     this.landT++;
     this.thrusting = thrust;
     // jetpack spools up quickly and tails off a little slower
-    this.power += ((thrust ? 1 : 0) - this.power) * (thrust ? 0.38 : 0.3);
+    this.power += ((thrust ? 1 : 0) - this.power) * (thrust ? 0.55 : 0.4);
     const apex = !thrust && Math.abs(this.vy) < 1.6 && !this.onFloor; // brief hang at the top of an arc
     const g = GRAVITY * (lift ? 0.6 : 1) * (apex ? 0.7 : 1);
     const th = THRUST * (lift ? 0.78 : 1);
@@ -254,10 +254,7 @@ export class Player {
       g.quadraticCurveTo(-18, 0, -12, -14);
       g.closePath();
     };
-    // fluffy tufts along the back, drawn first so the body overlaps their roots
-    for (const [x, y, a, l] of [[-14, -7, -2.7, 4], [-16, 1, -3.05, 4.4], [-14.5, 8.5, 2.85, 4]]) tuft(g, x, y, a, l, pal.fur);
     shaded(g, torso, pal.fur, [[pal.furDark, -11, 9, 11, 17]], [[pal.furLight, 6, -13, 7, 4]]);
-    furStrokes(g, torso, pal.furDark, [[-8, -8], [-11, 0], [-9, 7], [-4, -14], [-6, 12]]);
     // lighter belly and chest
     g.save();
     torso(); g.clip();
@@ -267,9 +264,6 @@ export class Player {
     g.beginPath(); g.ellipse(6, 13, 7, 5, 0.25, 0, Math.PI * 2); g.fill();
     g.restore();
     torso(); g.strokeStyle = OUT; g.lineWidth = 2.4; g.stroke();
-    // fur tuft at the neck
-    g.fillStyle = pal.belly;
-    g.beginPath(); g.moveTo(2, -15); g.lineTo(5, -11); g.lineTo(7, -15.5); g.lineTo(9, -11.5); g.lineTo(11, -14.5); g.lineTo(9, -9); g.lineTo(3, -9); g.closePath(); g.fill();
     // harness strap with a brass buckle
     g.strokeStyle = OUT; g.lineWidth = 4.6;
     g.beginPath(); g.moveTo(-14, -12); g.quadraticCurveTo(0, -1, 11, 11); g.stroke();
@@ -347,44 +341,6 @@ function shaded(g, path, base, darks = [], lights = [], w = 2.4) {
   g.stroke();
 }
 
-// A pointed fur tuft from (x, y) in direction a; drawn before the body so only the tip shows.
-function tuft(g, x, y, a, len, col) {
-  const c = Math.cos(a);
-  const s = Math.sin(a);
-  const w = len * 0.6;
-  g.beginPath();
-  g.moveTo(x - s * w, y + c * w);
-  g.quadraticCurveTo(x + c * len * 0.5 - s * w * 0.4, y + s * len * 0.5 + c * w * 0.4, x + c * len, y + s * len);
-  g.quadraticCurveTo(x + c * len * 0.5 + s * w * 0.6, y + s * len * 0.5 - c * w * 0.6, x + s * w, y - c * w);
-  g.closePath();
-  g.fillStyle = col;
-  g.fill();
-  g.strokeStyle = OUT;
-  g.lineWidth = 1.8;
-  g.stroke();
-}
-
-// Short curved fur strokes clipped inside a shape.
-function furStrokes(g, path, col, spots, len = 3.2) {
-  g.save();
-  path();
-  g.clip();
-  g.strokeStyle = col;
-  g.lineWidth = 1.1;
-  g.lineCap = 'round';
-  g.beginPath();
-  for (const [x, y] of spots) {
-    for (let k = -1; k <= 1; k++) {
-      const ox = x + k * 1.8;
-      const oy = y + Math.abs(k) * 0.8;
-      g.moveTo(ox, oy);
-      g.quadraticCurveTo(ox - len * 0.3, oy + len * 0.5, ox - len * 0.15, oy + len);
-    }
-  }
-  g.stroke();
-  g.restore();
-}
-
 function drawScarf(g, nodes, col, t) {
   // ribbon around the simulated centre line
   const top = [];
@@ -432,9 +388,6 @@ function drawTail(g, nodes, pal) {
   g.strokeStyle = pal.furLight;
   for (let i = 0; i < n - 3; i++) seg(i, 1.6);
   const tip = nodes[n - 1];
-  const prev = nodes[n - 2];
-  const ang = Math.atan2(tip.y - prev.y, tip.x - prev.x);
-  for (const d of [-0.6, 0, 0.6]) tuft(g, tip.x, tip.y, ang + d, 5.5, pal.furDark);
   fill(g, () => { g.beginPath(); g.arc(tip.x, tip.y, 2.9, 0, Math.PI * 2); }, pal.furDark, 1.8);
 }
 
@@ -586,10 +539,7 @@ function head(g, p, dead, skin, pal, t) {
     g.quadraticCurveTo(-15.5, -2, -10, -10);
     g.closePath();
   };
-  // swept-back fur at the back and top of the head
-  for (const [x, y, a, l] of [[-12.5, -6, -2.7, 3.4], [-14, 0, -3.0, 3.2]]) tuft(g, x, y, a, l, pal.fur);
   shaded(g, skull, pal.fur, [[pal.furDark, -12, 3, 7, 10]], [[pal.furLight, 2, -14.5, 7, 2.6]], 2.2);
-  furStrokes(g, skull, pal.furDark, [[-9, -4], [-5, -11], [-11, 3]], 2.6);
   // round ear with a shaded inner bowl
   shaded(g, () => { g.beginPath(); g.ellipse(-7, 0, 5, 6, -0.2, 0, Math.PI * 2); }, pal.fur, [[pal.furDark, -9, 2, 3, 5]], [], 2);
   fill(g, () => { g.beginPath(); g.ellipse(-6.4, 0.6, 2.7, 3.7, -0.2, 0, Math.PI * 2); }, pal.faceDark, 1.1);
